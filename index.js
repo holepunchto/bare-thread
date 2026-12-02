@@ -10,6 +10,7 @@ const PROTOCOL_KIND = Symbol.for('bare.module.protocol.kind')
 const readModule = readerFor(module.protocol)
 const listPrefix = listerFor(module.protocol)
 const probeModule = proberFor(module.protocol)
+const resolveModule = resolverFor(module.protocol)
 
 module.exports = exports = class Thread {
   constructor(entry, opts = {}) {
@@ -99,7 +100,8 @@ exports.prepare = function prepare(entry, opts) {
     { resolutions: module.resolutions, resolve: traverse.resolve.bare },
     readModule,
     listPrefix,
-    probeModule
+    probeModule,
+    resolveModule
   )[Symbol.iterator]()
 
   let next = dependencies.next()
@@ -180,6 +182,20 @@ function proberFor(protocol) {
   if (version === 0) {
     return function probeModule(url) {
       return protocol.existsSync(url)
+    }
+  }
+
+  throw new Error(`Module protocol of version ${version} is not supported`)
+}
+
+// As the module loader does, so that a module reached through a symlink is
+// read from where it really is and finds its dependencies from there.
+function resolverFor(protocol) {
+  const version = protocol[PROTOCOL_KIND]
+
+  if (version === 0) {
+    return function resolveModule(url) {
+      return protocol.resolveSync(url)
     }
   }
 
