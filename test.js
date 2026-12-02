@@ -328,3 +328,34 @@ async function loadBundle(t, files, resolutions = {}) {
     return new Int32Array(data)[0]
   }
 }
+
+test('Thread.prepare() reads a dependency reached through a symlink from where it is', async (t) => {
+  const root = await t.tmp()
+
+  const app = path.join(root, 'app')
+  const modules = path.join(root, 'store', 'node_modules')
+
+  const files = {
+    [path.join(app, 'index.js')]: "require('dep')\n",
+    [path.join(modules, 'dep', 'package.json')]: '{ "name": "dep" }',
+    [path.join(modules, 'dep', 'index.js')]: "module.exports = require('inner')\n",
+    [path.join(modules, 'inner', 'package.json')]: '{ "name": "inner" }',
+    [path.join(modules, 'inner', 'index.js')]: 'module.exports = 1\n'
+  }
+
+  for (const file in files) {
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, files[file])
+  }
+
+  // As a package manager links a dependency whose own dependencies are next to
+  // it rather than inside of it.
+  fs.mkdirSync(path.join(app, 'node_modules'))
+  fs.symlinkSync(path.join(modules, 'dep'), path.join(app, 'node_modules', 'dep'), 'junction')
+
+  const bundle = Bundle.from(Thread.prepare(path.join(app, 'index.js')))
+
+  const inner = pathToFileURL(fs.realpathSync(path.join(modules, 'inner', 'index.js'))).href
+
+  t.ok(bundle.exists(inner))
+})
